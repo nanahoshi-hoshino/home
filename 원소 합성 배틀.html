@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>원소 합성 배틀</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--bg:#14111f;--fg:#f2ecff;--panel:#241d3a;--line:#6b5bd6;--acc:#ffd23f;--bad:#ff5a6e;--ok:#5cf2a0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){color-scheme:light;--bg:#eee9ff;--fg:#1d1633;--panel:#fff;--line:#4a3cc0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:'DotGothic16','Galmuri11',monospace,sans-serif;font-size:15px}
+.w{max-width:520px;margin:0 auto;padding:12px}
+h1{font-size:20px;margin:4px 0 2px;text-align:center}
+.sub{text-align:center;font-size:12px;margin-bottom:8px;opacity:.8}
+.box{background:var(--panel);border:4px solid var(--line);box-shadow:4px 4px 0 rgba(0,0,0,.35);padding:8px;margin-bottom:10px}
+.box h2{font-size:13px;margin:0 0 6px;opacity:.8;font-weight:normal}
+canvas{width:100%;display:block;image-rendering:pixelated;border:4px solid var(--line);background:#000}
+.bars{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bar{height:12px;background:#0006;border:2px solid var(--line);margin:3px 0}
+.bar i{display:block;height:100%;transition:width .3s}
+#log{min-height:92px;font-size:14px;line-height:1.5}
+#log div:last-child{color:var(--acc)}
+.hand{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.el{aspect-ratio:1.25;border:4px solid #000;color:#111;font:inherit;font-size:20px;font-weight:bold;cursor:pointer;box-shadow:3px 3px 0 #0007;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.el small{font-size:10px;font-weight:normal}
+.el.sel{outline:4px solid var(--acc);transform:translateY(-3px)}
+.el.mol{aspect-ratio:auto;padding:8px 2px;background:var(--panel);color:var(--fg);border-color:var(--line)}
+.el.mol.sel{border-color:var(--acc)}
+.row{display:flex;gap:8px;margin-top:8px}
+button.b{flex:1;font:inherit;font-size:16px;padding:10px;border:4px solid var(--line);background:var(--acc);color:#111;cursor:pointer;box-shadow:3px 3px 0 #0007}
+button.b.g{background:var(--panel);color:var(--fg)}
+button.b.r{background:var(--bad);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+#prev{text-align:center;min-height:40px;font-size:15px;margin-bottom:6px}
+.empty{opacity:.6;font-size:13px;grid-column:1/-1;text-align:center;padding:8px}
+details{font-size:13px}summary{cursor:pointer}
+details div{padding:3px 0;border-bottom:1px dashed #8886}
+.q{opacity:.5}
+</style></head><body><div class="w">
+<h1>⚗ 원소 합성 배틀</h1>
+<div class="sub" id="score"></div>
+<canvas id="c" width="320" height="170"></canvas>
+<div class="box" style="margin-top:10px"><div class="bars">
+<div><div id="en"></div><div class="bar"><i id="eh" style="background:var(--bad)"></i></div><div id="est" style="font-size:12px;min-height:16px"></div></div>
+<div><div>나 <span id="php"></span></div><div class="bar"><i id="ph" style="background:var(--ok)"></i></div><div id="psh" style="font-size:12px;min-height:16px"></div></div>
+</div></div>
+<div class="box" id="log"></div>
+<div class="box"><h2>① 원소 — 골라서 합성 (분자는 원자 개수가 맞아야 해요)</h2><div class="hand" id="hand"></div>
+<div id="prev" style="margin-top:8px"></div>
+<div class="row" style="margin-top:0"><button class="b" id="go">합성</button><button class="b g" id="swap">원소 교체 (턴 소모)</button></div></div>
+<div class="box"><h2>② 분자 보관함 — 선택해서 공격</h2><div class="hand" id="inv" style="grid-template-columns:repeat(3,1fr)"></div>
+<div class="row"><button class="b r" id="atk">공격</button></div></div>
+<details class="box"><summary id="bk">📖 합성 도감</summary><div id="book"></div></details>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+const EL={H:['수소','#8fd3ff',5],C:['탄소','#9a9a9a',3],N:['질소','#b79cff',3],O:['산소','#ff8f8f',5],Na:['나트륨','#ffd86b',2],Cl:['염소','#9dff8a',2],Fe:['철','#d08a5a',2],S:['황','#fff06b',2],Mg:['마그네슘','#f5f5f5',2],Ca:['칼슘','#e8e0c8',1],K:['칼륨','#ff9be0',1],P:['인','#ff7b4a',1],Si:['규소','#8aa0b8',1],Al:['알루미늄','#c8d4e0',1],Cu:['구리','#e0894a',1],Au:['금','#ffd700',1],U:['우라늄','#7dff3a',1]};
+const POOL=Object.entries(EL).flatMap(([k,v])=>Array(v[2]).fill(k));
+const R={
+H2:{f:'H₂',n:'수소 폭발',d:12},O2:{f:'O₂',n:'산소 호흡',d:0,heal:14},N2:{f:'N₂',n:'액체질소',d:8,stun:1},Cl2:{f:'Cl₂',n:'염소 가스',d:10,poi:4},
+H2O:{f:'H₂O',n:'물',d:10,heal:10},CO2:{f:'CO₂',n:'이산화탄소',d:12,stun:1},CH4:{f:'CH₄',n:'메테인 화염',d:16,burn:3},H3N:{f:'NH₃',n:'암모니아',d:14,stun:1},
+ClH:{f:'HCl',n:'염산',d:18,poi:3},ClNa:{f:'NaCl',n:'소금 방벽',d:6,sh:14},Na2O:{f:'Na₂O',n:'산화나트륨',d:16},Fe2O3:{f:'Fe₂O₃',n:'녹',d:20,poi:3},
+O2S:{f:'SO₂',n:'이산화황',d:12,poi:4},MgO:{f:'MgO',n:'마그네슘 방어',d:8,sh:18},H2S:{f:'H₂S',n:'황화수소',d:14,poi:5},CaO:{f:'CaO',n:'생석회',d:15,burn:2},
+CCaO3:{f:'CaCO₃',n:'석회암 방벽',d:12,sh:22},H3P:{f:'PH₃',n:'포스핀',d:22,burn:3},O2Si:{f:'SiO₂',n:'석영',d:18,sh:10},HNaO:{f:'NaOH',n:'수산화나트륨',d:22,poi:2},
+HNO3:{f:'HNO₃',n:'질산',d:30,poi:3},H2O4S:{f:'H₂SO₄',n:'황산',d:34,poi:4},KNO3:{f:'KNO₃',n:'화약',d:36,burn:4},C2H2:{f:'C₂H₂',n:'아세틸렌 토치',d:28,burn:4},
+CuO:{f:'CuO',n:'산화구리',d:14},CuO4S:{f:'CuSO₄',n:'황산구리',d:28,poi:4},Al2O3:{f:'Al₂O₃',n:'사파이어 방어',d:10,sh:24},FeS:{f:'FeS',n:'황화철',d:12,poi:2},
+CaCl2:{f:'CaCl₂',n:'염화칼슘',d:10,sh:16},AuCl3:{f:'AuCl₃',n:'염화금',d:40,poi:3},O2U:{f:'UO₂',n:'우라늄 산화물',d:48,poi:6}};
+const pw=r=>r.d+.7*(r.sh||0)+.7*(r.heal||0);
+const pr=r=>Math.max(.3,1-(pw(r)-8)/55);
+const keyOf=a=>{const c={};a.forEach(s=>c[s]=(c[s]||0)+1);return Object.keys(c).sort().map(k=>k+(c[k]>1?c[k]:'')).join('')};
+const atoms=k=>[...k.matchAll(/[A-Z][a-z]?(\d*)/g)].reduce((s,m)=>s+(+m[1]||1),0);
+const eff=r=>[r.d?'피해 '+r.d:'',r.heal?'회복 '+r.heal:'',r.sh?'방어 '+r.sh:'',r.burn?'화상':'',r.poi?'중독':'',r.stun?'기절':''].filter(Boolean).join(', ');
+const TIER=[['초록','#5fd35f'],['푸른','#4fa8ff'],['붉은','#ff6a5a'],['보라','#b86bff'],['황금','#ffd23f'],['검은','#3a3a4a']];
+const SLIME=['............','....gggg....','..gggggggg..','.gggggggggg.','.gwwggggwwg.','.gwkggggwkg.','.gggggggggg.','.gggkkkkggg.','.gggggggggg.','.gggggggggg.','..gggggggg..','............'];
+const PL={spr:['....hhhh....','...hhhhhh...','...gggggg...','...ssssss...','....ssss....','..wwwwwwww..','.wwwwwwwwww.','.wwwwwwwwww.','.ss.wwww.ss.','....wwww....','...bb..bb...','..bbb..bbb..'],pal:{h:'#6b3a1e',g:'#5cf2f2',s:'#ffd0a8',w:'#f4f4f4',b:'#3a3a6a'}};
+let DISC=new Set(),BEST=0;
+try{DISC=new Set(JSON.parse(localStorage.getItem('eb_disc')||'[]'));BEST=+localStorage.getItem('eb_best')||0}catch(e){}
+const save=()=>{try{localStorage.setItem('eb_disc',JSON.stringify([...DISC]));localStorage.setItem('eb_best',BEST)}catch(e){}};
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+let S;
+function say(t){S.log.push(t);S.log=S.log.slice(-5);$('log').innerHTML=S.log.map(x=>'<div>'+x+'</div>').join('')}
+function fill(){while(S.hand.length<8)S.hand.push(rnd(POOL))}
+function init(){S={hp:80,sh:0,L:0,kills:0,hand:[],sel:[],inv:[],isel:-1,busy:false,over:false,log:[],fx:[],hit:0,ehit:0,t:0};fill();spawn();say('슬라임이 나타났다! 원소를 합성해 분자 무기를 만들자.');ui();renderBook()}
+function spawn(){const L=S.L,t=TIER[L%TIER.length];const hp=40+25*L+3*L*L;S.e={n:`${t[0]} 슬라임 Lv.${L+1}`,hp,max:hp,col:t[1],mv:[['점액 발사',Math.round(5+2.5*L)],['몸통 박치기',Math.round(8+2.5*L)]],burn:0,poi:0,stun:0}}
+function counts(a){const c={};a.forEach(s=>c[s]=(c[s]||0)+1);return Object.entries(c).map(([k,v])=>k+(v>1?'<sub>'+v+'</sub>':'')).join(' ')}
+function ui(){
+ const e=S.e;$('en').textContent=`${e.n} ${Math.max(0,e.hp)}/${e.max}`;$('eh').style.width=Math.max(0,e.hp/e.max*100)+'%';
+ $('php').textContent=Math.max(0,S.hp)+'/80';$('ph').style.width=Math.max(0,S.hp)/80*100+'%';
+ $('psh').textContent=S.sh?'🛡 방어막 '+S.sh:'';
+ $('est').textContent=[e.burn?'🔥화상 '+e.burn:'',e.poi?'☠중독 '+e.poi:'',e.stun?'⚡기절':''].filter(Boolean).join(' ');
+ $('score').textContent=`처치 ${S.kills} · 최고 ${BEST}`;
+ $('hand').innerHTML='';
+ S.hand.forEach((s,i)=>{const b=document.createElement('button');b.className='el'+(S.sel.includes(i)?' sel':'');b.style.background=EL[s][1];b.innerHTML=s+'<small>'+EL[s][0]+'</small>';b.onclick=()=>{if(S.busy||S.over)return;const k=S.sel.indexOf(i);k>=0?S.sel.splice(k,1):S.sel.push(i);ui()};$('hand').appendChild(b)});
+ const els=S.sel.map(i=>S.hand[i]),k=keyOf(els),r=R[k];
+ $('prev').innerHTML=!els.length?'원소를 선택하세요':counts(els)+' → '+(r&&DISC.has(k)?`<b>${r.f} ${r.n}</b> (성공 ${Math.round(pr(r)*100)}%)`:'<span class="q">미지의 조합… 합성해서 확인!</span>');
+ $('inv').innerHTML=S.inv.length?'':'<div class="empty">합성한 분자가 여기에 쌓여요 (최대 6개)</div>';
+ S.inv.forEach((m,i)=>{const r=R[m],b=document.createElement('button');b.className='el mol'+(S.isel===i?' sel':'');b.innerHTML=r.f+'<small>'+r.n+'</small>';b.onclick=()=>{if(S.busy||S.over)return;S.isel=S.isel===i?-1:i;ui()};$('inv').appendChild(b)});
+ $('go').disabled=S.sel.length<2||S.busy||S.over;$('swap').disabled=S.busy||S.over;$('atk').disabled=S.busy||S.over;
+ $('atk').textContent=S.isel>=0?'공격! ('+R[S.inv[S.isel]].f+')':'맨손 공격 (피해 3)';
+}
+function renderBook(){
+ $('bk').textContent=`📖 합성 도감 (${DISC.size}/${Object.keys(R).length})`;
+ $('book').innerHTML=Object.entries(R).map(([k,r])=>DISC.has(k)?`<div><b>${r.f}</b> ${r.n} · ${eff(r)} · 성공 ${Math.round(pr(r)*100)}% · 원자 ${atoms(k)}개</div>`:`<div class="q">??? · 원자 ${atoms(k)}개로 이루어진 분자</div>`).join('')}
+function pop(t,x,y,c){S.fx.push({t,x,y,c,l:40})}
+function hurtE(d){S.e.hp-=d;S.ehit=12;pop('-'+d,215,60,'#ffd23f')}
+function synth(){
+ if(S.busy||S.over||S.sel.length<2)return;
+ const els=S.sel.map(i=>S.hand[i]),k=keyOf(els),r=R[k];
+ if(!r){say('아무 반응도 일어나지 않았다. 원소는 그대로다.');S.sel=[];ui();return}
+ if(S.inv.length>=6){say('보관함이 가득 찼다! 먼저 공격에 사용하자.');return}
+ const p=pr(r);[...S.sel].sort((a,b)=>b-a).forEach(i=>S.hand.splice(i,1));S.sel=[];
+ if(Math.random()<p){S.inv.push(k);const nw=!DISC.has(k);DISC.add(k);save();say(`합성 성공! ${r.f} ${r.n} 획득`+(nw?' (도감 등록!)':''));if(nw)renderBook()}
+ else{say(`합성 실패… 불안정해서 원소가 사라졌다. (성공률 ${Math.round(p*100)}%)`)}
+ ui()}
+function attack(){
+ if(S.busy||S.over)return;let x;
+ if(S.isel>=0){const m=S.inv.splice(S.isel,1)[0];S.isel=-1;x=R[m];say(`${x.f} ${x.n}! 공격!`)}
+ else{x={d:3};say('맨손으로 때렸다…')}
+ const e=S.e;if(x.d)hurtE(x.d);
+ if(x.heal){S.hp=Math.min(80,S.hp+x.heal);pop('+'+x.heal,60,60,'#5cf2a0')}
+ if(x.sh)S.sh+=x.sh;if(x.burn)e.burn+=x.burn;if(x.poi)e.poi+=x.poi;if(x.stun)e.stun+=x.stun;
+ S.sel=[];fill();S.busy=true;ui();setTimeout(()=>e.hp<=0?win():enemyTurn(),700)}
+function win(){
+ S.kills++;S.L++;if(S.kills>BEST){BEST=S.kills;save()}
+ S.hp=Math.min(80,S.hp+25);S.sh=0;spawn();say(`슬라임을 처치했다! 체력 +25. 더 강한 ${S.e.n}이(가) 나타났다!`);S.busy=false;ui()}
+function enemyTurn(){
+ const e=S.e;
+ if(e.burn>0){e.burn--;hurtE(5);say('🔥 화상 피해 5')}
+ if(e.poi>0){e.poi--;hurtE(4);say('☠ 중독 피해 4')}
+ if(e.hp<=0){ui();return setTimeout(win,500)}
+ if(e.stun>0){e.stun--;say(e.n+'은(는) 기절해서 움직이지 못했다!')}
+ else{const m=rnd(e.mv);let d=m[1];const ab=Math.min(S.sh,d);S.sh-=ab;d-=ab;S.hp-=d;S.hit=12;pop('-'+d,60,60,'#ff5a6e');say(`${e.n}의 ${m[0]}! `+(ab?`방어막 ${ab} 흡수, `:'')+`피해 ${d}`)}
+ if(S.hp<=0){S.over=true;say(`💀 쓰러졌다… ${S.kills}마리 처치!`);const b=document.createElement('button');b.className='b';b.textContent='다시 시작';b.onclick=init;$('prev').innerHTML='';$('prev').appendChild(b)}
+ S.busy=false;ui()}
+$('go').onclick=synth;$('atk').onclick=attack;
+$('swap').onclick=()=>{if(S.busy||S.over)return;S.hand=[];fill();S.sel=[];say('원소를 교체했다. 슬라임이 그 틈을 노린다!');S.busy=true;ui();setTimeout(enemyTurn,500)};
+const cv=$('c'),g=cv.getContext('2d');
+function spr(s,pal,x,y,z){s.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch!=='.'){g.fillStyle=pal[ch];g.fillRect(x+i*z,y+j*z,z,z)}}))}
+function loop(){
+ S.t++;g.fillStyle='#1b1640';g.fillRect(0,0,320,170);g.fillStyle='#2b2160';g.fillRect(0,50,320,60);
+ for(let i=0;i<20;i++){g.fillStyle='#fff8';g.fillRect((i*53)%320,(i*29)%70,2,2)}
+ g.fillStyle='#3d3a5a';g.fillRect(0,132,320,38);g.fillStyle='#55507c';g.fillRect(0,132,320,4);
+ const bob=Math.round(Math.sin(S.t/12)*2);
+ const sx=S.hit>0?(S.hit--%2?4:-4):0,ex=S.ehit>0?(S.ehit--%2?5:-5):0;
+ spr(PL.spr,PL.pal,30+sx,60+bob,6);
+ const e=S.e,z=Math.min(9,6+Math.floor(S.L/2));
+ if(!(S.ehit>0&&S.ehit%4<2)&&e.hp>0)spr(SLIME,{g:e.col,w:'#fff',k:S.L%6===5?'#f55':'#111'},320-24-12*z+ex,132-12*z-Math.abs(bob),z);
+ g.font='bold 16px monospace';
+ S.fx=S.fx.filter(f=>f.l-->0);S.fx.forEach(f=>{g.fillStyle=f.c;g.fillText(f.t,f.x,f.y-(40-f.l)/2)});
+ requestAnimationFrame(loop)}
+init();loop();
+</script></body></html>
